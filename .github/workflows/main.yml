@@ -21,7 +21,7 @@ jobs:
       - name: Créer le fichier .exe
         shell: python
         run: |
-          import glob, PyInstaller.__main__
+          import glob, os, subprocess, sys
           from kivy_deps import sdl2, glew, angle
           options = ["main.py", "--name=LCMG-Repertoire", "--onefile",
                      "--windowed", "--icon=icon.png",
@@ -29,11 +29,20 @@ jobs:
           for dossier in sdl2.dep_bins + glew.dep_bins + angle.dep_bins:
               for fichier in glob.glob(dossier + "/*.dll"):
                   options.append(f"--add-binary={fichier};.")
-          PyInstaller.__main__.run(options)
+          # Le serveur GitHub n'a pas de carte graphique : on évite le test
+          # OpenGL de Kivy pendant la fabrication (le .exe final n'est pas touché).
+          for moteur in ("angle_sdl2", "mock"):
+              print("=== Essai avec le moteur graphique :", moteur, flush=True)
+              env = dict(os.environ, KIVY_GL_BACKEND=moteur, KIVY_NO_ARGS="1")
+              code = subprocess.call(
+                  [sys.executable, "-m", "PyInstaller", "--noconfirm", *options],
+                  env=env)
+              if code == 0 and glob.glob("dist/*.exe"):
+                  sys.exit(0)
+          sys.exit("Échec de la compilation Windows")
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: dist/*.exe
           if-no-files-found: error
-          
